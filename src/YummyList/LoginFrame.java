@@ -114,10 +114,11 @@ public class LoginFrame extends JFrame {
                 String Line = scanner.nextLine();
                 String[] data = Line.split(",");
                 String name = data[0];
+
                 if (name.equals(user)){ JOptionPane.showMessageDialog(this,"Username already taken!","warinng",JOptionPane.WARNING_MESSAGE);regUser.setText(""); regPass.setText(""); regConfirm.setText(""); return;}
             }
         }catch (FileNotFoundException e) {
-            throw new RuntimeException(e);
+             MemberManager.save("");;
         }
         if (user.isEmpty() || pass.isEmpty()) { error("Please fill in all fields."); return; }
         if (!pass.equals(conf)) { error("Passwords do not match."); return; }

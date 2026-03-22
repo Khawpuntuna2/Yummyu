@@ -182,32 +182,41 @@ public class MemberFrame extends JFrame {
 
         double total = order.calculateTotal();
         int usePoint = 0;
-
         if (member.getPoints() > 0) {
             while (true) {
-                usePoint = showPointsDialog(total);
 
-                if (usePoint == -1) return; // กดกากบาทหรือปิดหน้าต่าง = ยกเลิก Checkout
+                try {
+                    usePoint = showPointsDialog(total);
 
-                // เช็คเงื่อนไข
-                if (usePoint > member.getPoints()) {
-                    // แบบ Warning (ไอคอนสามเหลี่ยมสีเหลือง)
-                    JOptionPane.showMessageDialog(this,
-                            "You don't have enough points \nYou only have " + member.getPoints() + " points!",
-                            "Warning",
-                            JOptionPane.WARNING_MESSAGE);
-                    continue; // วนลูปใหม่
+                    if (usePoint == -1) return; // กดกากบาทหรือปิดหน้าต่าง = ยกเลิก Checkout
+
+                    // เช็คเงื่อนไข
+                    if (usePoint > member.getPoints()) {
+                        // แบบ Warning (ไอคอนสามเหลี่ยมสีเหลือง)
+                        JOptionPane.showMessageDialog(this,
+                                "You don't have enough points \nYou only have " + member.getPoints() + " points!",
+                                "Warning",
+                                JOptionPane.WARNING_MESSAGE);
+                        continue; // วนลูปใหม่
+                    }
+                    if (usePoint > (int) total) {
+                        JOptionPane.showMessageDialog(this, "You can't use points over the price",
+                                "Warning",
+                                JOptionPane.WARNING_MESSAGE);
+                        continue; // วนลูปใหม่
+                    }
+
+                    break; // ค่าถูกต้อง ออกจากลูป
+                }catch (NumberFormatException e){
+                    continue;
                 }
-                if (usePoint > (int) total) {
-                    JOptionPane.showMessageDialog(this, "You can't use points over the price",
-                            "Warning",
-                            JOptionPane.WARNING_MESSAGE);
-                    continue; // วนลูปใหม่
-                }
 
-                break; // ค่าถูกต้อง ออกจากลูป
+
             }
         }
+
+
+
 
         // คำนวณยอดหลังหักแต้มและบันทึก
         total -= usePoint;
@@ -222,8 +231,8 @@ public class MemberFrame extends JFrame {
     }
 
     private int showPointsDialog(double total) {
-        JDialog dlg = new JDialog(this, "Use Points", true);
-        dlg.setSize(340, 320); // ปรับความสูงเพิ่มนิดนึงให้พอดีกับข้อมูล
+        JDialog dlg = new JDialog(this, "Use Your Points", true);
+        dlg.setSize(340, 320);
         dlg.setLocationRelativeTo(this);
         dlg.setLayout(new BorderLayout());
         dlg.getContentPane().setBackground(UI.BACKGROUND);
@@ -231,13 +240,23 @@ public class MemberFrame extends JFrame {
         // ส่วนหัว
         dlg.add(UI.topBar("⭐ Use Your Points", null), BorderLayout.NORTH);
 
-        // ส่วนกลาง: สร้าง Spinner ก่อนเพื่อเอาไปใช้ใน ActionListener
-        int maxUse = Math.min(member.getPoints(), (int) total);
-        JSpinner spinner = new JSpinner(new SpinnerNumberModel(0, 0, member.getPoints() + 1000, 1)); // ให้พิมพ์เกินได้เพื่อ Test Validation
+        // สร้าง Spinner และดัก Key Typed (ห้ามพิมพ์ตัวอักษรตั้งแต่ต้น)
+        JSpinner spinner = new JSpinner(new SpinnerNumberModel(0, 0, 999999, 1));
         spinner.setFont(UI.F_BODY);
         spinner.setPreferredSize(new Dimension(0, 36));
 
-        // ประกอบ Card (UI เดิมของคุณ Oil)
+        JFormattedTextField txt = ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField();
+        txt.addKeyListener(new java.awt.event.KeyAdapter() {
+            public void keyTyped(java.awt.event.KeyEvent e) {
+                char c = e.getKeyChar();
+                // อนุญาตเฉพาะตัวเลขและปุ่มลบ (Backspace)
+                if (!(Character.isDigit(c) || c == java.awt.event.KeyEvent.VK_BACK_SPACE)) {
+                    e.consume();
+                }
+            }
+        });
+
+        // ประกอบ UI Card
         UI.Card card = new UI.Card();
         card.setLayout(new GridBagLayout());
         GridBagConstraints c = new GridBagConstraints();
@@ -253,23 +272,39 @@ public class MemberFrame extends JFrame {
 
         JPanel body = new JPanel(new BorderLayout());
         body.setBackground(UI.BACKGROUND);
-        body.setBorder(new EmptyBorder(12, 12, 4, 12));
+        body.setBorder(new javax.swing.border.EmptyBorder(12, 12, 4, 12));
         body.add(card);
         dlg.add(body, BorderLayout.CENTER);
 
-        // ส่วนท้าย: ปุ่มกด
+        // ส่วนท้าย: ปุ่มกดและการวนรับค่า (Validation Only)
         int[] result = {-1};
         UI.Btn btnSkip = UI.btnGray("Skip"), btnOk = UI.btnPrimary("Confirm");
-        btnSkip.addActionListener(e -> { result[0] = 0; dlg.dispose(); });
-        btnOk.addActionListener(e -> { result[0] = (int) spinner.getValue(); dlg.dispose(); });
+
+        btnSkip.addActionListener(e -> {
+            result[0] = 0;
+            dlg.dispose();
+        });
+
+        btnOk.addActionListener(e -> {
+            try {
+                // ยืนยันค่าที่พิมพ์ (ถ้าผู้ใช้ copy-paste ข้อความมาลง จะติด Exception ตรงนี้)
+                spinner.commitEdit();
+                result[0] = (Integer) spinner.getValue();
+                dlg.dispose(); // ถ้าค่าถูกต้อง (เป็นตัวเลข) จะปิด Dialog ทันที
+            } catch (Exception ex) {
+                // แจ้งเตือน และ Dialog จะไม่ปิด (เปรียบเสมือนการวนรับค่าใหม่)
+                JOptionPane.showMessageDialog(dlg, "กรุณากรอกตัวเลขให้ถูกต้อง!", "Invalid Input", JOptionPane.ERROR_MESSAGE);
+                spinner.setValue(0);
+            }
+        });
 
         JPanel footer = new JPanel(new GridLayout(1, 2, 8, 0));
         footer.setBackground(UI.BACKGROUND);
-        footer.setBorder(new EmptyBorder(0, 12, 12, 12));
+        footer.setBorder(new javax.swing.border.EmptyBorder(0, 12, 12, 12));
         footer.add(btnSkip); footer.add(btnOk);
         dlg.add(footer, BorderLayout.SOUTH);
 
-        dlg.setVisible(true); // ต้องอยู่บรรทัดสุดท้ายของ UI setup
+        dlg.setVisible(true);
         return result[0];
     }
 
